@@ -2,24 +2,30 @@
 
 Observable, persistent Pi subagents for independent reviews, investigations, and delegated implementation.
 
-Each subagent runs in tmux with a dedicated Pi JSONL session. When the parent runs inside tmux, the child opens as a detached window in the parent's tmux session, named after the child and marked with the window option `@pi-subagent=<handle>`. Outside tmux, each child gets its own `pi-subagent-<handle>` session. The parent can inspect status, wait for durable results, steer active work, queue follow-ups, or attach directly to the child TUI.
+Each subagent has a dedicated Pi JSONL session. Inside Rex (with `REX_SESSION` and `REX_BLOCK`), the child opens in a new background window in the same session. The run stores its exact Rex block ID; `/subagent` focuses it and `stop` closes only that block. Inside nested tmux, tmux takes precedence. When the parent runs inside tmux, the child opens as a detached window in the parent's tmux session, named after the child and marked with the window option `@pi-subagent=<handle>:<launch-uuid>`. Outside either host, each child gets its own `pi-subagent-<handle>` session. The parent can inspect status, wait for durable results, steer active work, queue follow-ups, or attach directly to the child TUI.
 
 ## Requirements
 
 - Pi
 - Node.js 22.19 or newer
-- tmux
+- Rex when running inside Rex, or tmux otherwise
 
 ## Install
 
-Clone into Pi's global extension directory and expose the CLI on `PATH`:
+Install the CLI and extension from the **same checkout** and disable any other pi-subagent extension first. For this local development branch, link the checkout rather than cloning upstream:
 
 ```sh
-git clone git@github.com:earendil-works/pi-subagent.git ~/.pi/agent/extensions/subagent
+ln -s "$PWD" ~/.pi/agent/extensions/subagent
 ln -s ../extensions/subagent/subagent.ts ~/.pi/agent/bin/subagent
 ```
 
 Run `/reload` in an existing Pi session. The extension contributes its bundled skill automatically.
+
+## Terminal host boundary
+
+`terminal-host.ts` launches a command and returns its placement. Reveal, rename, inspect, and close dispatch on that recorded placement, not the current caller's environment. `placement.json` is written by the launcher separately from the child's state updates. Existing v1 tmux runs are read without migration. Pi still owns the run handle, inbox, transcript, and completion logic.
+
+Run `npm test` for offline checks. `TEST_TERMINAL=tmux npm test` uses a private tmux server. From a Rex terminal, `TEST_TERMINAL=rex npm test` exercises real background launch, focus, rename, close, and relaunch with a disposable test child; focus briefly switches during the reveal check. Neither test sends a model request.
 
 ## Usage
 

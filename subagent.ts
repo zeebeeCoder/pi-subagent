@@ -27,6 +27,8 @@ import {
 	writeMetadata,
 } from "./shared.ts";
 
+import { UnconfirmedLaunch } from "./terminal-host.ts";
+
 const VALID_THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const extensionPath = join(dirname(fileURLToPath(import.meta.url)), "index.ts");
 
@@ -160,7 +162,6 @@ function spawnSubagent(args: string[]): void {
 	const handle = generateHandle();
 	const runDir = runDirForHandle(handle);
 	const sessionFile = join(runDir, "session.jsonl");
-	const tmuxSession = `pi-subagent-${handle}`;
 	mkdirSync(inboxDir(runDir), { recursive: true, mode: 0o700 });
 	writeFileSync(sessionFile, "", { mode: 0o600 });
 
@@ -173,12 +174,11 @@ function spawnSubagent(args: string[]): void {
 
 	const now = new Date().toISOString();
 	const metadata: RunMetadata = {
-		version: 1,
+		version: 2,
 		handle,
 		name,
 		parentSessionId: process.env.PI_SESSION_ID || undefined,
 		parentSessionFile: process.env.PI_SESSION_FILE || undefined,
-		tmuxSession,
 		runDir,
 		sessionFile,
 		cwd,
@@ -201,7 +201,11 @@ function spawnSubagent(args: string[]): void {
 	try {
 		placed = launchRun(metadata, initialArgs);
 	} catch (error) {
-		removeRunDir(runDir);
+		if (error instanceof UnconfirmedLaunch) {
+			updateMetadata(runDir, { state: "error", error: error.message });
+		} else {
+			removeRunDir(runDir);
+		}
 		throw error;
 	}
 

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { placedTerminal, UnconfirmedLaunch } from "./terminal-host.ts";
 import { existsSync } from "node:fs";
 import { DynamicBorder, type ExtensionAPI, type ExtensionContext, keyHint } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Text, type TUI } from "@earendil-works/pi-tui";
@@ -8,7 +8,6 @@ import {
 	killRun,
 	launchRun,
 	listRuns,
-	liveRunChecker,
 	readTurnResult,
 	readMetadata,
 	removeRunDir,
@@ -17,7 +16,7 @@ import {
 	runLocation,
 	type RunMetadata,
 	type RunState,
-	runTarget,
+	placementOf,
 	updateMetadata,
 	waitForRunShutdown,
 } from "./shared.ts";
@@ -37,7 +36,7 @@ function stateIcon(state: RunState): string {
 
 /** Select a child of this session and switch to its window, or attach to its session outside tmux. */
 export async function openPicker(ctx: ExtensionContext): Promise<void> {
-	const isLive = liveRunChecker();
+	const isLive = runIsLive;
 	const runs = listRuns(ctx.sessionManager.getSessionId())
 		.map((run) => ({ run, state: effectiveRunState(run, isLive) }))
 		.filter(({ state }) => state !== "exited");
@@ -96,33 +95,12 @@ export async function openPicker(ctx: ExtensionContext): Promise<void> {
 	if (!selected || !tui) return;
 	const run = runs.find(({ run: candidate }) => candidate.handle === selected)?.run;
 	if (!run) return;
-	const target = runTarget(run);
-	if (!target) {
-		ctx.ui.notify(`${run.handle} is not running`, "error");
-		return;
-	}
-
-	const runTmux = (args: string[]) =>
-		new Promise<number | null>((resolveExit) => {
-			const child = spawn("tmux", args, { stdio: "inherit" });
-			child.on("error", () => resolveExit(null));
-			child.on("close", resolveExit);
-		});
-
-	if (process.env.TMUX) {
-		// Switch the client to the session, then select the child's window in it.
-		const exitCode = await runTmux(["switch-client", "-t", target, ";", "select-window", "-t", target]);
-		if (exitCode !== 0) ctx.ui.notify(`Could not switch to ${run.handle}`, "error");
-		return;
-	}
-
-	tui.stop();
 	try {
-		const exitCode = await runTmux(["select-window", "-t", target, ";", "attach-session", "-t", target]);
-		if (exitCode !== 0) process.stderr.write(`Could not attach to ${run.handle}\n`);
-	} finally {
-		tui.start();
-		tui.requestRender(true);
+		const placement = placementOf(run);
+		if (!placement) throw new Error("No terminal placement yet");
+		await placedTerminal(placement).reveal(tui);
+	} catch (error) {
+		ctx.ui.notify(`Could not open ${run.handle}: ${error}`, "error");
 	}
 }
 
@@ -222,7 +200,7 @@ export function registerParent(pi: ExtensionAPI): void {
 	const monitor = (): void => {
 		const ctx = context;
 		if (!ctx) return;
-		const isLive = liveRunChecker();
+		const isLive = runIsLive;
 		const now = Date.now();
 		const runs = listRuns(ctx.sessionManager.getSessionId()).map((run) => ({ run, state: effectiveRunState(run, isLive) }));
 		for (const { run, state } of runs) {
@@ -270,7 +248,7 @@ export function registerParent(pi: ExtensionAPI): void {
 				launchRun(starting);
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
-				updateMetadata(run.runDir, { state: "error", error: message });
+				updateMetadata(run.runDir, { state: "error", error: message, suspended: error instanceof UnconfirmedLaunch ? undefined : run.suspended });
 				if (ctx.hasUI) ctx.ui.notify(`Could not resume subagent ${runDisplayName(run)}: ${message}`, "error");
 			}
 		}
@@ -314,8 +292,15 @@ export function registerParent(pi: ExtensionAPI): void {
 				continue;
 			}
 			updateMetadata(run.runDir, { suspended: true });
-			killRun(run);
-			await waitForRunShutdown(run.runDir);
+			try {
+				killRun(run);
+				await waitForRunShutdown(run.runDir);
+			} catch (error) {
+				// A host failure is not an exit. Keep this run and continue suspending siblings.
+				const message = `Could not suspend ${runDisplayName(run)}: ${error}`;
+				if (ctx.hasUI) ctx.ui.notify(message, "error");
+				else process.stderr.write(`${message}\n`);
+			}
 		}
 	});
 }

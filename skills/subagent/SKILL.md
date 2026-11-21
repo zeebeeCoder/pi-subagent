@@ -5,7 +5,7 @@ description: Spawn and communicate with observable Pi subagents for second opini
 
 # Subagent
 
-Use the `subagent` CLI to delegate work to a separate Pi process with its own context. Inside tmux the child opens as a detached window in your tmux session, named after `--name`; outside tmux it gets its own tmux session. Managed subagents cannot spawn nested subagents, and this skill is not loaded into their sessions.
+Use the `subagent` CLI to delegate work to a separate Pi process with its own context. Inside Rex the child opens in a background window. Inside tmux the child opens as a detached window in your tmux session, named after `--name`; outside both it gets its own tmux session. Managed subagents cannot spawn nested subagents, and this skill is not loaded into their sessions.
 
 ## Spawn
 
@@ -53,7 +53,7 @@ Three additional built-in tools are available but off by default:
 - `--no-prompt-templates` - Disable prompt-template commands. Usually unnecessary, but useful when testing a minimal child environment.
 - `--no-context-files` - Ignore repository instruction files such as `AGENTS.md` and `CLAUDE.md`. Use only when those instructions would bias an independent investigation. Do not use for implementation unless intentionally bypassing repository guidance.
 
-Spawn prints a random handle and where the child runs (`Window: <session>:<name>`, or a tmux attach command). Keep the handle for later commands. Subagents persist after their current turn completes: `wait`, completion, and becoming idle do not terminate them. They survive `/reload`. When the spawning Pi session quits or is replaced, they are suspended and relaunched idle with their history when that session is resumed. They are only removed by `subagent stop`.
+Spawn prints a random handle and where the child runs (a Rex block ID, tmux window, or tmux attach command). Keep the handle for later commands. Subagents persist after their current turn completes: `wait`, completion, and becoming idle do not terminate them. They survive `/reload`. When the spawning Pi session quits or is replaced, they are suspended and relaunched idle with their history when that session is resumed. They are only removed by `subagent stop`.
 
 ## Completion messages
 
@@ -84,7 +84,7 @@ subagent send <handle> "message"
 subagent send <handle> --follow-up "message"
 ```
 
-Names are 1–64 characters and need not be unique. Messages use the subagent extension's control inbox; do not use `tmux send-keys`.
+Names are 1–64 characters and need not be unique. Messages use the subagent extension's control inbox; do not inject terminal input via Rex or tmux.
 
 ## Stop
 
@@ -92,6 +92,6 @@ Names are 1–64 characters and need not be unique. Messages use the subagent ex
 subagent stop <handle>
 ```
 
-Explicitly stop every subagent when it is no longer needed; do not leave completed subagents running idle. This closes the child's tmux window or session, saves its transcript in Pi's normal session store, and removes the run metadata. The command prints the transcript path; resume it with `pi --session <path>`. If archiving fails, the run directory stays intact and the command reports an error. Keep an idle subagent alive only when concrete follow-up work is expected, then stop it afterward.
+Explicitly stop every subagent when it is no longer needed; do not leave completed subagents running idle. This closes the child's terminal, saves its transcript in Pi's normal session store, and removes the run metadata. The command prints the transcript path; resume it with `pi --session <path>`. If archiving fails, the run directory stays intact and the command reports an error. Keep an idle subagent alive only when concrete follow-up work is expected, then stop it afterward.
 
-The interactive `/subagent` command, or Left on an empty prompt, lists active subagents spawned by the current Pi session with their state, window, model, and task. Inside tmux, selecting one switches the current tmux client to the child's window. Outside tmux it suspends the current Pi TUI and attaches to the child's session; detaching returns to the parent Pi.
+The interactive `/subagent` command, or Left on an empty prompt, lists active subagents spawned by the current Pi session with their state, window, model, and task. Inside Rex, selecting one focuses its block. Inside tmux, selecting one switches the current tmux client to the child's window. For a tmux child viewed outside tmux it suspends the current Pi TUI and attaches to the child's session; detaching returns to the parent Pi.
