@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, realpathSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { openPicker, registerParent } from "./parent.ts";
@@ -25,6 +25,10 @@ export default function subagentExtension(pi: ExtensionAPI) {
 	});
 
 	if (!runDir) {
+		// The spawn CLI is a separate Node process; only the extension sees the parent executable.
+		process.env.PI_SUBAGENT_PI_EXECUTABLE = realpathSync(
+			/^node(?:\.exe)?$/.test(basename(process.execPath)) ? process.argv[1] : process.execPath,
+		);
 		registerParent(pi);
 		return;
 	}

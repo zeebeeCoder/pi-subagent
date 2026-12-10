@@ -260,14 +260,9 @@ export function runLocation(run: RunMetadata): string {
 export function launchRun(metadata: RunMetadata, initialArgs: string[] = []): RunMetadata {
 	// A resumed child must not inherit the old process identity.
 	metadata = updateMetadata(metadata.runDir, { pid: undefined }) ?? metadata;
-	let launcher = "pi";
-	const testLauncher = join(metadata.cwd, "pi-test.sh");
-	try {
-		accessSync(testLauncher, constants.X_OK);
-		launcher = testLauncher;
-	} catch {
-		// Use the installed pi executable.
-	}
+	const launcher = process.env.PI_SUBAGENT_PI_EXECUTABLE;
+	if (!launcher || !isAbsolute(launcher)) throw new Error("Missing absolute parent Pi executable; reload the subagent extension and spawn from Pi.");
+	accessSync(launcher, constants.X_OK);
 
 	const command = [
 		"env",

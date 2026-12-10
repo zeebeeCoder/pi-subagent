@@ -50,6 +50,9 @@ for (const kind of ["tmux", "rex"]) test(`${kind}: spawn, relabel, close, relaun
 	const env = { ...process.env };
 	const rexState = () => JSON.parse(execFileSync("rex", ["session", "inspect", env.REX_SESSION!, "--json"], { encoding: "utf8" }));
 	try {
+		process.env.PI_SUBAGENT_PI_EXECUTABLE = join(runDir, "parent pi");
+		writeFileSync(join(runDir, "pi"), "#!/bin/sh\nexit 99\n", { mode: 0o700 });
+		process.env.PATH = runDir + ":" + env.PATH;
 		if (kind === "tmux") {
 			// Start a private server, unaffected by the developer's tmux server or configuration.
 			delete process.env.TMUX; delete process.env.TMUX_PANE; delete process.env.REX_BLOCK;
@@ -58,7 +61,7 @@ for (const kind of ["tmux", "rex"]) test(`${kind}: spawn, relabel, close, relaun
 		}
 		writeFileSync(sessionFile, "transcript sentinel");
 		writeMetadata(run);
-		writeFileSync(join(runDir, "pi-test.sh"), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$PI_SUBAGENT_RUN_DIR/args"\nexec /bin/sleep 60\n', { mode: 0o700 });
+		writeFileSync(join(runDir, "parent pi"), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$PI_SUBAGENT_RUN_DIR/args"\nexec /bin/sleep 60\n', { mode: 0o700 });
 		const active = kind === "rex" && rexState().active_window_id;
 		let previous: ReturnType<typeof placedTerminal> | undefined;
 		for (const first of [true, false]) {
@@ -93,7 +96,7 @@ for (const kind of ["tmux", "rex"]) test(`${kind}: spawn, relabel, close, relaun
 		assert.equal(readFileSync(sessionFile, "utf8"), "transcript sentinel");
 	} finally {
 		if (kind === "tmux" && process.env.TMUX_TMPDIR === runDir) execFileSync("tmux", ["kill-server"]);
-		for (const key of ["TMUX", "TMUX_PANE", "TMUX_TMPDIR", "REX_BLOCK"]) { if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key]; }
+		for (const key of ["TMUX", "TMUX_PANE", "TMUX_TMPDIR", "REX_BLOCK", "PATH", "PI_SUBAGENT_PI_EXECUTABLE"]) { if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key]; }
 		rmSync(runDir, { recursive: true, force: true });
 	}
 });
